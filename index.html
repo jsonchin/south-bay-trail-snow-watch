@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>South Bay Trail Snow Watch — 14-Day Forecast</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Navigation Bar -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-icon" aria-hidden="true">❄</div>
+          <div>
+            <h1 class="brand-title">South Bay Trail Snow Watch</h1>
+            <p class="brand-subtitle">Santa Cruz Mountains &amp; Diablo Range 14-Day Snow Tracker</p>
+          </div>
+        </div>
+
+        <div class="topbar-controls">
+          <div class="segmented-control" role="group" aria-label="Forecast window">
+            <button type="button" class="seg-btn" data-days="7">Next 7 Days</button>
+            <button type="button" class="seg-btn active" data-days="14">Next 14 Days</button>
+          </div>
+
+          <div class="segmented-control" role="group" aria-label="Units">
+            <button type="button" class="seg-btn active" data-unit="imperial">°F · ft</button>
+            <button type="button" class="seg-btn" data-unit="metric">°C · m</button>
+          </div>
+
+          <button type="button" id="refreshBtn" class="icon-btn" title="Refresh live forecast">
+            <span class="refresh-icon">↻</span>
+            <span class="btn-label">Refresh</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- Live Verdict Hero Banner -->
+      <section id="verdictBanner" class="verdict-banner state-loading" aria-live="polite">
+        <div class="verdict-main">
+          <div class="verdict-badge" id="verdictBadge">CHECKING LIVE MODELS</div>
+          <h2 class="verdict-headline" id="verdictHeadline">Loading 14-day South Bay snow forecasts…</h2>
+          <p class="verdict-subtext" id="verdictSubtext">
+            Querying elevation-adjusted snowfall, temperature, and freezing levels for 18 South Bay peaks including Black Mountain, Mt. Umunhum, and Mt. Hamilton.
+          </p>
+        </div>
+        <div class="verdict-stats">
+          <div class="stat-box">
+            <span class="stat-label">Trails w/ Snow</span>
+            <span class="stat-value" id="statSnowCount">—</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Snow Watch</span>
+            <span class="stat-value" id="statWatchCount">—</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Lowest Snow Line</span>
+            <span class="stat-value" id="statLowestFreeze">—</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Coldest Summit</span>
+            <span class="stat-value" id="statColdestTemp">—</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Error Banner (hidden by default) -->
+      <div id="errorBanner" class="error-banner hidden" role="alert">
+        <span id="errorMessage">Could not load weather data.</span>
+        <button type="button" id="retryBtn" class="retry-btn">Try Again</button>
+      </div>
+
+      <!-- Map + Custom Location Lookup -->
+      <section class="map-section">
+        <div class="section-header">
+          <div>
+            <h3>Interactive South Bay Snow Map</h3>
+            <p class="section-hint">Click any peak marker for its full forecast, or click anywhere on the map to check a custom trailhead.</p>
+          </div>
+          <div class="map-legend">
+            <span class="legend-item"><i class="dot dot-snow"></i>Snow Forecast</span>
+            <span class="legend-item"><i class="dot dot-watch"></i>Snow Watch</span>
+            <span class="legend-item"><i class="dot dot-freeze"></i>Freezing &amp; Dry</span>
+            <span class="legend-item"><i class="dot dot-clear"></i>No Snow</span>
+          </div>
+        </div>
+
+        <div class="map-wrapper">
+          <div id="map" class="trail-map"></div>
+          <form id="customSearchForm" class="custom-search-overlay" autocomplete="off">
+            <input
+              type="text"
+              id="customLocationInput"
+              placeholder="Check another CA peak or trail (e.g. Mt. Diablo, Skyline)..."
+              aria-label="Check another California location"
+            />
+            <button type="submit" id="customSearchBtn">Check Spot</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- Filters & Controls -->
+      <section class="toolbar">
+        <div class="search-box">
+          <span class="search-icon" aria-hidden="true">⌕</span>
+          <input
+            type="search"
+            id="trailFilterInput"
+            placeholder="Filter trails (e.g. Black Mountain, Saratoga, Umunhum)..."
+            aria-label="Filter South Bay trails"
+          />
+        </div>
+
+        <div class="filter-pills" role="group" aria-label="Mountain range filter">
+          <button type="button" class="pill active" data-range="all">All Ranges</button>
+          <button type="button" class="pill" data-range="Santa Cruz Mountains">Santa Cruz Mtns</button>
+          <button type="button" class="pill" data-range="Diablo Range">Diablo Range</button>
+        </div>
+
+        <label class="toggle-chip">
+          <input type="checkbox" id="snowOnlyToggle" />
+          <span>Snow / Watch Only</span>
+        </label>
+
+        <div class="sort-wrap">
+          <label for="sortSelect">Sort:</label>
+          <select id="sortSelect">
+            <option value="snow">Snow Potential</option>
+            <option value="elevation">Elevation (High → Low)</option>
+            <option value="coldest">Coldest Low</option>
+            <option value="name">Name (A → Z)</option>
+          </select>
+        </div>
+      </section>
+
+      <!-- Trails Grid -->
+      <section class="trails-section">
+        <div class="trails-meta">
+          <span id="trailCountLabel">Loading trails…</span>
+          <span id="lastUpdatedLabel" class="muted"></span>
+        </div>
+        <div id="trailsGrid" class="trails-grid"></div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>
+        Live 14-day elevation-adjusted forecast data powered by
+        <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>.
+        <strong>Snow Watch</strong> triggers when the freezing level drops within 600 ft (180 m) of a summit while precipitation is forecast.
+        Mountain weather changes quickly — always check local trail closures and conditions before heading out.
+      </p>
+    </footer>
+  </div>
+
+  <!-- Trail Detail Modal / Drawer -->
+  <div id="detailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-panel">
+      <button type="button" id="closeModalBtn" class="modal-close" aria-label="Close forecast details">✕</button>
+      <div id="modalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
