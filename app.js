@@ -3,7 +3,31 @@ import { SOUTH_BAY_TRAILS } from './trails.js';
 const FT_PER_M = 3.28084;
 const IN_PER_CM = 0.393701;
 const IN_PER_MM = 0.0393701;
+const KM_PER_MI = 1.60934;
+const MOUNTAIN_VIEW = { lat: 37.3861, lon: -122.0839 };
 const SNOW_WMO_CODES = new Set([71, 73, 75, 77, 85, 86]);
+
+function haversineMiles(lat1, lon1, lat2, lon2) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 3958.7613;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function distFromMVMiles(trail) {
+  return haversineMiles(MOUNTAIN_VIEW.lat, MOUNTAIN_VIEW.lon, trail.lat, trail.lon);
+}
+
+function fmtDistFromMV(trail) {
+  const mi = distFromMVMiles(trail);
+  return state.unit === 'imperial'
+    ? `${mi.toFixed(1)} mi from MV`
+    : `${(mi * KM_PER_MI).toFixed(1)} km from MV`;
+}
 
 const state = {
   days: 14,
@@ -424,6 +448,7 @@ function renderTrails() {
       if (b.summary.totalSnowCm !== a.summary.totalSnowCm) return b.summary.totalSnowCm - a.summary.totalSnowCm;
       return b.trail.elevationM - a.trail.elevationM;
     }
+    if (state.sortBy === 'distance') return distFromMVMiles(a.trail) - distFromMVMiles(b.trail);
     if (state.sortBy === 'elevation') return b.trail.elevationM - a.trail.elevationM;
     if (state.sortBy === 'coldest') return (a.summary.lowestTempC ?? 99) - (b.summary.lowestTempC ?? 99);
     return a.trail.name.localeCompare(b.trail.name);
@@ -503,7 +528,7 @@ function renderTrails() {
           </div>
 
           <div class="card-footer">
-            <span>${escapeHtml(trail.range)}</span>
+            <span>${escapeHtml(trail.range)} · ${fmtDistFromMV(trail)}</span>
             <span class="elev-tag">▲ ${fmtElev(trail.elevationM)}</span>
           </div>
         </button>
@@ -717,10 +742,12 @@ function openTrailModal(trailId) {
       <div class="modal-meta">
         <span>▲ <strong>${fmtElev(trail.elevationM)}</strong></span>
         <span>·</span>
+        <span>${fmtDistFromMV(trail)}</span>
+        <span>·</span>
         <span>${escapeHtml(trail.park)}</span>
         <span>·</span>
         <span>${escapeHtml(trail.city)}</span>
-        ${trail.distanceMi ? `<span>·</span><span>${trail.distanceMi} mi (${trail.difficulty})</span>` : ''}
+        ${trail.distanceMi ? `<span>·</span><span>${trail.distanceMi} mi hike (${trail.difficulty})</span>` : ''}
       </div>
       <p class="modal-notes">${escapeHtml(trail.notes)}</p>
       <div class="modal-links">
