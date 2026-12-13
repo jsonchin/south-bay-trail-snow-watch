@@ -298,7 +298,7 @@ async function fetchAllForecasts() {
 }
 
 // Fetch forecast for a single custom coordinate (map click or geocoded search)
-async function addCustomLocation(name, lat, lon, subtitle = 'Custom Pin') {
+async function addCustomLocation(name, lat, lon, subtitle = 'Custom Pin', cityLabel = null) {
   const url =
     `https://api.open-meteo.com/v1/forecast` +
     `?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}` +
@@ -317,7 +317,7 @@ async function addCustomLocation(name, lat, lon, subtitle = 'Custom Pin') {
     id,
     name,
     park: subtitle,
-    city: `${lat.toFixed(3)}°N, ${Math.abs(lon).toFixed(3)}°W`,
+    city: cityLabel || `${lat.toFixed(3)}°N, ${Math.abs(lon).toFixed(3)}°W`,
     range: lon < -121.95 ? 'Santa Cruz Mountains' : 'Diablo Range',
     lat,
     lon,
@@ -516,6 +516,46 @@ function renderTrails() {
   });
 }
 
+// Resolve a colloquial place name for a clicked map coordinate via OpenStreetMap Nominatim
+async function reverseGeocodeName(lat, lon) {
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}&zoom=15&addressdetails=1`;
+    const res = await fetch(url, { headers: { Accept: 'application/json' } });
+    if (!res.ok) throw new Error('Reverse geocode failed');
+    const data = await res.json();
+    const addr = data.address || {};
+
+    const locality =
+      addr.city ||
+      addr.town ||
+      addr.village ||
+      addr.hamlet ||
+      addr.suburb ||
+      addr.county ||
+      'South Bay';
+
+    const specific =
+      data.name ||
+      addr.leisure ||
+      addr.park ||
+      addr.natural ||
+      addr.peak ||
+      addr.tourism ||
+      addr.road ||
+      addr.neighbourhood;
+
+    const name = specific && specific !== locality ? specific : `Near ${locality}`;
+    const subtitle = addr.county && addr.county !== locality ? `${locality} · ${addr.county}` : 'Map Pin';
+    return { name, subtitle, city: locality };
+  } catch {
+    return {
+      name: `Pinned Spot (${lat.toFixed(2)}°N, ${Math.abs(lon).toFixed(2)}°W)`,
+      subtitle: 'Map Pin',
+      city: `${lat.toFixed(3)}°N, ${Math.abs(lon).toFixed(3)}°W`
+    };
+  }
+}
+
 // Initialize & update Leaflet Map
 function initMap() {
   if (typeof L === 'undefined') return;
@@ -535,11 +575,15 @@ function initMap() {
 
   map.on('click', async (e) => {
     const { lat, lng } = e.latlng;
-    const label = `Pinned Spot (${lat.toFixed(2)}°N, ${Math.abs(lng).toFixed(2)}°W)`;
+    const mapEl = document.getElementById('map');
+    if (mapEl) mapEl.style.cursor = 'wait';
     try {
-      await addCustomLocation(label, lat, lng, 'Map Pin');
+      const place = await reverseGeocodeName(lat, lng);
+      await addCustomLocation(place.name, lat, lng, place.subtitle, place.city);
     } catch (err) {
       console.error(err);
+    } finally {
+      if (mapEl) mapEl.style.cursor = '';
     }
   });
 }
